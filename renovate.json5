@@ -1,0 +1,9 @@
+// Fork (giantswarm/edk2): Renovate is off on this line (FORK.md,
+// "Contributing"). Upstream owns the dependency graph, its submodules
+// included: a bump opened here would diverge from the pin, and every re-pin
+// would have to carry or revert it. Dependencies move when the line is
+// re-pinned.
+{
+  reviewers: ['teemow'],
+  enabled: false,
+}

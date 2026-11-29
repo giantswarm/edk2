@@ -1,0 +1,5 @@
+# Fork (giantswarm/edk2): ours to keep (FORK.md, "Pin").
+# The pin of the line: the upstream release tag and the commit it names.
+# A re-pin changes this line; the build checks that the commit is the merge
+# base of the line and the mirror (`master`).
+edk2-stable202611 556dcfb466e9f05affeaff881d738807f8156d3c
