@@ -84,6 +84,9 @@ releases of that pin. A merged carried patch therefore ships as the next revisio
 - **Who tags**: `tag-release` alone, as GitHub Actions on `giantswarm`. Nobody pushes a `*-gs.*` tag by hand, and
   upstream's `edk2-stable*` tags are not mirrored here. No ruleset enforces this yet: the repository's declaration in
   giantswarm/github cannot express a tag ruleset, so the provenance check above is the guard.
+- **`edk2-stable202611-gs.1`** was tagged before CircleCI built the line and is not published: its OVMF build was not
+  reproducible ([tianocore/edk2#11128](https://github.com/tianocore/edk2/issues/11128)). The line's first published
+  release is `edk2-stable202611-gs.2`.
 
 ## Publishing
 
@@ -98,14 +101,24 @@ pushes the images to gsoci, signed with the organisation's CircleCI identity (co
 | | |
 |---|---|
 | Repository | `gsoci.azurecr.io/giantswarm/edk2-ovmf` |
-| Tag | `<pin>-gs.<N>`, the git tag itself (`edk2-stable202611-gs.1`), pushed only by the tag's own build as exactly `CIRCLE_TAG`; releases only, no dev builds |
+| Tag | `<pin>-gs.<N>`, the git tag itself (`edk2-stable202611-gs.2`), pushed only by the tag's own build as exactly `CIRCLE_TAG`; releases only, no dev builds |
 | Manifest | OCI image manifest, `artifactType` `application/vnd.giantswarm.edk2.ovmf.v1`, empty config |
 | Layers | two, each an image as the build wrote it, titled by its file name: `OVMF_CODE.fd` (`application/vnd.giantswarm.edk2.ovmf.code.v1`, the firmware) and `OVMF_VARS.fd` (`application/vnd.giantswarm.edk2.ovmf.vars.v1`, the variable store template, no keys enrolled). A layer's digest is the sha256 of its image. |
 | Annotations | `org.opencontainers.image.version`, `.revision`, `.source`; `io.giantswarm.upstream.version` (the pin) and `io.giantswarm.upstream.revision` (its commit); `io.giantswarm.edk2.build` (platform, architecture, target, toolchain and defines) |
 
 ```sh
-oras pull gsoci.azurecr.io/giantswarm/edk2-ovmf:edk2-stable202611-gs.1   # writes OVMF_CODE.fd and OVMF_VARS.fd
-oras manifest fetch gsoci.azurecr.io/giantswarm/edk2-ovmf:edk2-stable202611-gs.1 | jq -r '.layers[] | "\(.digest) \(.annotations."org.opencontainers.image.title")"'
+oras pull gsoci.azurecr.io/giantswarm/edk2-ovmf:edk2-stable202611-gs.2   # writes OVMF_CODE.fd and OVMF_VARS.fd
+oras manifest fetch gsoci.azurecr.io/giantswarm/edk2-ovmf:edk2-stable202611-gs.2 | jq -r '.layers[] | "\(.digest) \(.annotations."org.opencontainers.image.title")"'
+```
+
+To verify a release's signature (tested with cosign 3.1): the certificate must come from CircleCI's OIDC issuer and name
+this repository's CircleCI project (`bd2cbcdd-d454-4820-9d68-ed296cd9a774`). A signature made by any other project fails
+the check, including another project of the organisation. Verify the manifest digest you pin, or the tag as here:
+
+```sh
+cosign verify gsoci.azurecr.io/giantswarm/edk2-ovmf:edk2-stable202611-gs.2 \
+  --certificate-oidc-issuer https://oidc.circleci.com \
+  --certificate-identity-regexp '^https://circleci\.com/api/v2/projects/bd2cbcdd-d454-4820-9d68-ed296cd9a774/pipeline-definitions/[0-9a-f-]+$'
 ```
 
 The firmware's measurements depend on its bytes alone, so a consumer pins the manifest by digest and records the
@@ -116,7 +129,7 @@ values move with it.
 To rebuild a release and compare (the submodules non-recursively):
 
 ```sh
-git clone --branch edk2-stable202611-gs.1 https://github.com/giantswarm/edk2.git && cd edk2
+git clone --branch edk2-stable202611-gs.2 https://github.com/giantswarm/edk2.git && cd edk2
 git submodule update --init --depth 1
 docker run --rm -v "$PWD:/w/edk2" -w /w/edk2 ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db \
   sh -c '.github/scripts/install-build-deps.sh && .github/scripts/build-ovmf.sh . out'   # prints the images' sha256
@@ -128,7 +141,9 @@ images were built under it, and refuses a tag that already exists in gsoci; what
 
 **Branches never publish.** A push to a branch runs the two builds and the comparison alone; only the release tag's
 `publish-release` job gets the `architect` context with the registry credentials and the signing identity. The
-pipeline is triggered by pushes to this repository only, so a pull request from a fork never builds here.
+pipeline is triggered by pushes to this repository only, so a pull request from a fork never builds here. An
+`upstream/<slug>` branch is upstream's tree and has no `.circleci/config.yml`: its push leaves an errored CircleCI
+pipeline and builds nothing.
 
 gsoci is the only registry: nothing of the line is published to ghcr.io or as a GitHub Release asset.
 
